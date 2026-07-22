@@ -50,8 +50,6 @@ One-way flow: handler → service → repository/strategy.
 
 **resource_aware approximates equipment reservations.** The `equipment` table only stores type and status, not which order held which unit. So the simulation assumes equipment stays tied up for an order until that order's existing ETA - not perfectly precise, but solid for a FIFO kitchen, and honest about the tradeoff.
 
-**Connection pool isn't capped at 1.** Originally capped at one (typical SQLite shared-memory advice), but that deadlocked - a reschedule read inside a status-update transaction blocked on the connection that transaction itself held. Fixed by raising the pool size, adding a busy timeout, and routing reschedule reads through the same transaction.
-
 **Status transitions are a fixed table, not inferred.** Allowed moves live in one map (`received → preparing/cancelled`, `preparing → ready/cancelled`, `ready → served`) so skip-aheads or backward moves can't slip through.
 
 ## Assumptions kept from the brief
@@ -64,15 +62,17 @@ One-way flow: handler → service → repository/strategy.
 
 ## Edge cases handled
 
-- Empty order items or unknown dish - clear error.
-- Restaurant with no chefs/equipment - validation error, not a crash.
-- Unknown/blank strategy name - falls back to `simple_queue`.
-- Countdown after ETA has passed - clamped to zero.
+- Empty order items or unknown dish, clear error.
+- Restaurant with no chefs/equipment, validation error, not a crash.
+- Unknown/blank strategy name, falls back to `simple_queue`.
+- Countdown after ETA has passed, clamped to zero.
 - Cancelling an order releases its resources, same as finishing normally.
-- Concurrent order placement can't grab the same chef/equipment - scheduling runs inside a single DB transaction.
+- Concurrent order placement can't grab the same chef/equipment, scheduling runs inside a single DB transaction.
 
-## What I'd do differently
+## SOLID Principles
 
-- Track exact equipment reservations instead of approximating from ETAs.
-- Add priority/rush order support - FIFO is baked in fairly deep right now.
-- Swap in-memory SQLite for something that survives a restart and supports multiple instances.
+- **Single Responsibility** - each layer does one job: repository = SQL, strategy = scheduling math, service = business rules, handler = HTTP. Each repository file covers one table.
+- **Open/Closed** - a new scheduling strategy can be added by implementing `Scheduler` and registering it, without touching existing strategies or the service layer.
+- **Liskov Substitution** - `simple_queue` and `resource_aware` both implement `Scheduler`; the registry returns the interface, and callers use either one identically.
+- **Interface Segregation** - `Scheduler` exposes only `Name()` and `Schedule()`; `Querier` exposes only `Query()` and `QueryRow()`. No unused methods forced on implementers.
+- **Dependency Inversion** - the service layer depends on the `strategy.Scheduler` interface, not on `SimpleQueue` or `ResourceAware` directly, so swapping or adding strategies doesn't require service-layer changes.
