@@ -74,5 +74,5 @@ One-way flow: handler → service → repository/strategy.
 - **Single Responsibility** - each layer does one job: repository = SQL, strategy = scheduling math, service = business rules, handler = HTTP. Each repository file covers one table.
 - **Open/Closed** - a new scheduling strategy can be added by implementing `Scheduler` and registering it, without touching existing strategies or the service layer.
 - **Liskov Substitution** - `simple_queue` and `resource_aware` both implement `Scheduler`; the registry returns the interface, and callers use either one identically.
-- **Interface Segregation** - `Scheduler` exposes only `Name()` and `Schedule()`; `Querier` exposes only `Query()` and `QueryRow()`. No unused methods forced on implementers.
+- **Interface Segregation** - `Scheduler` exposes only `Name()` and `Schedule()`; `Querier` exposes only `Query()` and `QueryRow()`.
 - **Dependency Inversion** - the service layer depends on the `strategy.Scheduler` interface, not on `SimpleQueue` or `ResourceAware` directly, so swapping or adding strategies doesn't require service-layer changes.
